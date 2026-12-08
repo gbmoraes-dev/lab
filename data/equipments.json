@@ -1,0 +1,17 @@
+[
+  {"equipment":"psa-01","interval":"5s","enabled":false},
+  {"equipment":"psa-02","interval":"5s","enabled":false},
+  {"equipment":"psa-03","interval":"3s","enabled":false},
+  {"equipment":"psa-04","interval":"10s","enabled":false},
+  {"equipment":"psa-05","interval":"5s","enabled":false},
+  {"equipment":"psa-06","interval":"8s","enabled":false},
+  {"equipment":"psa-07","interval":"2s","enabled":false},
+  {"equipment":"psa-08","interval":"5s","enabled":false},
+  {"equipment":"psa-09","interval":"5s","enabled":false},
+  {"equipment":"psa-10","interval":"5s","enabled":false},
+  {"equipment":"psa-11","interval":"5s","enabled":false},
+  {"equipment":"psa-12","interval":"5s","enabled":false},
+  {"equipment":"psa-13","interval":"5s","enabled":false},
+  {"equipment":"psa-14","interval":"5s","enabled":false},
+  {"equipment":"psa-15","interval":"5s","enabled":false}
+]

@@ -1,0 +1,107 @@
+version: '3'
+
+dotenv: ['.env.local']
+
+vars:
+  IMAGE: test-worker:local
+  CLUSTER: replan
+  KUBECTL: kubectl --context kind-replan -n worker-lab
+
+tasks:
+  dev:
+    desc: run with live reload
+    cmds:
+      - go tool air
+
+  run:
+    desc: run once
+    cmds:
+      - go run ./cmd/worker
+
+  check:
+    desc: format check and static analysis
+    cmds:
+      - gofmt -l .
+      - go vet ./...
+
+  clean:
+    desc: clean artifacts
+    cmds:
+      - rm -rf tmp
+      - rm -rf logs/worker.log
+
+  docker:build:
+    desc: build the worker image
+    cmds:
+      - docker build -t {{.IMAGE}} .
+
+  docker:run:
+    desc: run the worker in a container
+    deps: [docker:build]
+    cmds:
+      - mkdir -p logs
+      - docker run --rm --env-file .env.local -e WORKER_LOG_FILE=/logs/worker-docker.log -v "$PWD/logs:/logs" {{.IMAGE}}
+
+  k8s:cluster:
+    desc: create the kind cluster with logs/workers mounted, if it does not exist
+    cmds:
+      - mkdir -p logs/workers
+      - chmod 777 logs/workers
+      - kind get clusters | grep -qx {{.CLUSTER}} || kind create cluster --name {{.CLUSTER}} --config kind.yaml
+
+  k8s:load:
+    desc: build the image and load it into kind
+    cmds:
+      - task: docker:build
+      - kind load docker-image {{.IMAGE}} --name {{.CLUSTER}}
+
+  k8s:deploy:
+    desc: load the image, apply the manifests and restart the workers
+    cmds:
+      - task: k8s:load
+      - |
+        if {{.KUBECTL}} get pv worker-lab-logs -o jsonpath='{.status.phase}' 2>/dev/null | grep -qx Released; then
+          {{.KUBECTL}} delete pv worker-lab-logs
+        fi
+      - '{{.KUBECTL}} apply -k k8s'
+      - task: k8s:restart
+
+  k8s:orchestrator:
+    desc: keep the workers equal to data/equipments.json
+    cmds:
+      - go run ./cmd/orchestrator
+
+  k8s:generate:
+    desc: change data/equipments.json in a sequence of steps
+    cmds:
+      - go run ./cmd/generator
+
+  k8s:up:
+    desc: enable every worker in data/equipments.json
+    cmds:
+      - go run ./cmd/orchestrator up
+
+  k8s:down:
+    desc: disable every worker in data/equipments.json
+    cmds:
+      - go run ./cmd/orchestrator down
+
+  k8s:restart:
+    desc: recreate all worker pods
+    cmds:
+      - '{{.KUBECTL}} rollout restart deploy -l app=test-worker'
+
+  k8s:status:
+    desc: list workers and pods
+    cmds:
+      - '{{.KUBECTL}} get deploy,pods'
+
+  k8s:logs:
+    desc: follow the logs of all workers
+    cmds:
+      - '{{.KUBECTL}} logs -l app=test-worker -f --prefix --max-log-requests 20'
+
+  k8s:log-files:
+    desc: show the last lines of each worker log file
+    cmds:
+      - tail -n 3 logs/workers/*.log

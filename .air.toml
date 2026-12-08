@@ -1,0 +1,19 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+cmd = "go build -o ./tmp/worker ./cmd/worker"
+entrypoint = ["./tmp/worker"]
+include_ext = ["go"]
+exclude_dir = ["tmp"]
+exclude_regex = ["_test\\.go"]
+delay = 500
+stop_on_error = true
+send_interrupt = true
+kill_delay = 1000
+
+[misc]
+clean_on_exit = true
+
+[screen]
+clear_on_rebuild = false
