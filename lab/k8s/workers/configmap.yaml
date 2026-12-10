@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: worker-config
+data:
+  INTERVAL: 5s
+  FAIL_AFTER: 0s
+  STARTUP_DELAY: 0s

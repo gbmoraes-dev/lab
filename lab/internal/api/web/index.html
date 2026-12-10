@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workers por equipamento</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Workers por equipamento</h1>
+      <p id="summary" aria-live="polite">carregando…</p>
+    </header>
+
+    <p id="alert" role="alert" hidden></p>
+
+    <section class="toolbar">
+      <form id="register">
+        <label>Equipamento <input name="id" placeholder="psa-16" required></label>
+        <label>Intervalo <input name="interval" placeholder="5s" size="6"></label>
+        <button type="submit">Cadastrar</button>
+      </form>
+      <div class="bulk">
+        <button type="button" id="start-all">Ligar todos</button>
+        <button type="button" id="stop-all">Desligar todos</button>
+      </div>
+    </section>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Equipamento</th>
+          <th>Intervalo</th>
+          <th>Status</th>
+          <th>Reinícios</th>
+          <th>Motivo</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+
+  <dialog id="edit">
+    <form id="edit-form">
+      <h2 id="edit-title"></h2>
+      <label>Nome <input name="id" required></label>
+      <label>Intervalo <input name="interval" required></label>
+      <p class="hint">Mudar o nome ou o intervalo recria o worker, que reinicia com os novos parâmetros. Um novo nome começa um novo arquivo de log.</p>
+      <p id="edit-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="edit-cancel">Cancelar</button>
+        <button type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="logs">
+    <header>
+      <h2 id="logs-title"></h2>
+      <div class="log-tools">
+        <label class="inline"><input type="checkbox" id="logs-follow" checked> Seguir</label>
+        <label class="inline"><input type="checkbox" id="logs-previous"> Execução anterior</label>
+        <button type="button" id="logs-close">Fechar</button>
+      </div>
+    </header>
+    <p id="logs-note" aria-live="polite"></p>
+    <pre id="logs-output"></pre>
+  </dialog>
+</body>
+</html>

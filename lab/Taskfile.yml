@@ -1,0 +1,136 @@
+version: '3'
+
+dotenv: ['.env.local']
+
+vars:
+  IMAGE: test-worker:local
+  API_IMAGE: worker-api:local
+  ORCHESTRATOR_IMAGE: worker-orchestrator:local
+  CLUSTER: replan
+  KUBECTL: kubectl --context kind-replan -n worker-lab
+  SYSTEM: kubectl --context kind-replan -n worker-system
+  API: http://localhost:8080
+
+tasks:
+  dev:
+    desc: run the worker with live reload
+    cmds:
+      - go tool air
+
+  run:
+    desc: run the worker once
+    cmds:
+      - go run ./cmd/worker
+
+  check:
+    desc: format check, static analysis and tests
+    cmds:
+      - gofmt -l .
+      - go vet ./...
+      - go test ./...
+
+  clean:
+    desc: clean artifacts
+    cmds:
+      - rm -rf tmp
+      - rm -rf logs/worker.log
+
+  docker:build:
+    desc: build the three images
+    cmds:
+      - docker build -t {{.IMAGE}} --build-arg APP=worker .
+      - docker build -t {{.API_IMAGE}} --build-arg APP=api .
+      - docker build -t {{.ORCHESTRATOR_IMAGE}} --build-arg APP=orchestrator .
+
+  docker:run:
+    desc: run the worker in a container
+    cmds:
+      - docker build -t {{.IMAGE}} .
+      - mkdir -p logs
+      - docker run --rm --env-file .env.local -e WORKER_LOG_FILE=/logs/worker-docker.log -v "$PWD/logs:/logs" {{.IMAGE}}
+
+  k8s:cluster:
+    desc: create the kind cluster with the logs folder and the web port, if it does not exist
+    cmds:
+      - mkdir -p logs/workers
+      - chmod 777 logs/workers
+      - kind get clusters | grep -qx {{.CLUSTER}} || kind create cluster --name {{.CLUSTER}} --config kind.yaml
+
+  k8s:load:
+    desc: build the images and load them into kind
+    cmds:
+      - task: docker:build
+      - kind load docker-image {{.IMAGE}} {{.API_IMAGE}} {{.ORCHESTRATOR_IMAGE}} --name {{.CLUSTER}}
+
+  k8s:secret:
+    desc: generate the database password and the orchestrator token, if they do not exist
+    cmds:
+      - '{{.SYSTEM}} apply -f k8s/system/namespace.yaml'
+      - |
+        if ! {{.SYSTEM}} get secret worker-system >/dev/null 2>&1; then
+          {{.SYSTEM}} create secret generic worker-system \
+            --from-literal=postgres-password="$(openssl rand -hex 16)" \
+            --from-literal=orchestrator-token="$(openssl rand -hex 32)"
+        fi
+
+  k8s:deploy:
+    desc: load the images, apply the manifests and restart everything
+    cmds:
+      - task: k8s:load
+      - task: k8s:secret
+      - |
+        if {{.KUBECTL}} get pv worker-lab-logs -o jsonpath='{.status.phase}' 2>/dev/null | grep -qx Released; then
+          {{.KUBECTL}} delete pv worker-lab-logs
+        fi
+      - kubectl --context kind-replan apply -k k8s
+      - '{{.SYSTEM}} rollout restart deployment/api deployment/orchestrator'
+      - task: k8s:restart
+      - '{{.SYSTEM}} rollout status statefulset/postgres --timeout=180s'
+      - '{{.SYSTEM}} rollout status deployment/api --timeout=180s'
+      - '{{.SYSTEM}} rollout status deployment/orchestrator --timeout=180s'
+
+  k8s:up:
+    desc: ask the API to start every worker
+    cmds:
+      - curl --fail --silent --show-error -X POST {{.API}}/equipments/start
+
+  k8s:down:
+    desc: ask the API to stop every worker
+    cmds:
+      - curl --fail --silent --show-error -X POST {{.API}}/equipments/stop
+
+  k8s:generate:
+    desc: send a reproducible sequence of requests to the API
+    cmds:
+      - go run ./cmd/generator
+
+  k8s:restart:
+    desc: recreate all worker pods
+    cmds:
+      - '{{.KUBECTL}} rollout restart deploy -l app=test-worker'
+
+  k8s:status:
+    desc: list the system and worker pods
+    cmds:
+      - '{{.SYSTEM}} get pods'
+      - '{{.KUBECTL}} get deploy,pods'
+
+  k8s:logs:
+    desc: follow the logs of all workers
+    cmds:
+      - '{{.KUBECTL}} logs -l app=test-worker -f --prefix --max-log-requests 30'
+
+  k8s:logs:api:
+    desc: follow the API logs
+    cmds:
+      - '{{.SYSTEM}} logs deployment/api -f'
+
+  k8s:logs:orchestrator:
+    desc: follow the orchestrator logs
+    cmds:
+      - '{{.SYSTEM}} logs deployment/orchestrator -f'
+
+  k8s:log-files:
+    desc: show the last lines of each worker log file
+    cmds:
+      - tail -n 3 logs/workers/*.log

@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: worker-${EQUIPMENT}
+  labels:
+    app: test-worker
+    equipment: "${EQUIPMENT}"
+spec:
+  replicas: ${REPLICAS}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: test-worker
+      equipment: "${EQUIPMENT}"
+  template:
+    metadata:
+      labels:
+        app: test-worker
+        equipment: "${EQUIPMENT}"
+    spec:
+      containers:
+        - name: worker
+          image: test-worker:local
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: worker-config
+          env:
+            - name: EQUIPMENT_ID
+              value: "${EQUIPMENT}"
+            - name: INTERVAL
+              value: "${INTERVAL}"
+            - name: WORKER_LOG_FILE
+              value: "/logs/${EQUIPMENT}.log"
+            - name: WORKER_HEALTH_ADDR
+              value: ":8080"
+          ports:
+            - name: health
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: health
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /live
+              port: health
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          persistentVolumeClaim:
+            claimName: worker-logs
